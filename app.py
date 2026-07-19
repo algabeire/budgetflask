@@ -29,7 +29,7 @@ def resolve_database_uri():
     if database_url.startswith("postgresql://"):
         engine = create_engine(
             database_url,
-            connect_args={"sslmode": "require"},
+            connect_args={"sslmode": "require", "options": "-c client_encoding=UTF8"},
             pool_pre_ping=True,
         )
         try:
@@ -38,9 +38,9 @@ def resolve_database_uri():
             print('Database connected successfully using PostgreSQL/Supabase.')
             return database_url
         except Exception as exc:
-            raise RuntimeError(
-                f'Unable to connect to the configured PostgreSQL/Supabase database. Check DATABASE_URL and ensure the Supabase project is active. Details: {exc}'
-            ) from exc
+            print(f'Database connection failed. Falling back to SQLite: {exc}')
+            app.logger.warning('Database connection failed. Falling back to SQLite: %s', exc)
+            return 'sqlite:///budget.db'
 
     if database_url:
         return database_url
@@ -50,7 +50,7 @@ def resolve_database_uri():
 
 app.config['SQLALCHEMY_DATABASE_URI'] = resolve_database_uri()
 app.config['SQLALCHEMY_ENGINE_OPTIONS'] = (
-    {'connect_args': {'sslmode': 'require'}} if app.config['SQLALCHEMY_DATABASE_URI'].startswith('postgresql://') else {}
+    {'connect_args': {'sslmode': 'require', 'options': '-c client_encoding=UTF8'}} if app.config['SQLALCHEMY_DATABASE_URI'].startswith('postgresql://') else {}
 )
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 # ----------------------------------------
