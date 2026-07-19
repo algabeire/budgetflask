@@ -1,25 +1,51 @@
 ﻿import os
 from functools import wraps
+from dotenv import load_dotenv
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import create_engine, text
 from werkzeug.security import generate_password_hash, check_password_hash
 
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BASE_DIR, '.env'))
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'change-this-secret')
 
-# --- Resilient Database Configuration ---
-DATABASE_URL = os.environ.get('DATABASE_URL')
+# --- Database Configuration ---
+def resolve_database_uri():
+    database_url = os.environ.get('DATABASE_URL', '').strip()
 
-if DATABASE_URL:
-    # Safe check for trailing whitespaces or carriage returns
-    DATABASE_URL = DATABASE_URL.strip()
-    
-    # Adapt Render's default postgres:// scheme syntax to postgresql://
-    if DATABASE_URL.startswith("postgres://"):
-        DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace("postgres://", "postgresql://", 1)
 
-app.config['SQLALCHEMY_DATABASE_URI'] = DATABASE_URL or 'sqlite:///budget.db'
+    if database_url.startswith("postgresql://"):
+        engine = create_engine(
+            database_url,
+            connect_args={"sslmode": "require"},
+            pool_pre_ping=True,
+        )
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            print('Database connected successfully using PostgreSQL/Supabase.')
+            return database_url
+        except Exception as exc:
+            raise RuntimeError(
+                f'Unable to connect to the configured PostgreSQL/Supabase database. Check DATABASE_URL and ensure the Supabase project is active. Details: {exc}'
+            ) from exc
+
+    if database_url:
+        return database_url
+
+    return 'sqlite:///budget.db'
+
+
+app.config['SQLALCHEMY_DATABASE_URI'] = resolve_database_uri()
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = (
+    {'connect_args': {'sslmode': 'require'}} if app.config['SQLALCHEMY_DATABASE_URI'].startswith('postgresql://') else {}
+)
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 # ----------------------------------------
 
@@ -189,8 +215,19 @@ def logout():
     return redirect(url_for('login'))
 
 # --- MOVE THIS OUTSIDE SO GUNICORN RUNS IT ---
+def log_database_status():
+    database_uri = app.config['SQLALCHEMY_DATABASE_URI']
+    if database_uri.startswith('postgresql://'):
+        message = 'Database connected successfully using PostgreSQL/Supabase.'
+    else:
+        message = 'Database connected successfully using SQLite.'
+    print(message)
+    app.logger.info(message)
+
+
 with app.app_context():
     db.create_all()  # This safely creates tables only if they don't exist
+    log_database_status()
 
 # ---------------------------------------------
 
