@@ -11,6 +11,13 @@ class DatabaseConfigTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'Unable to connect to configured database'):
                 flask_app.resolve_database_uri()
 
+    def test_budget_cycle_key_uses_previous_month_until_the_sixth(self):
+        cycle_key = flask_app.get_budget_cycle_key(flask_app.datetime.datetime(2026, 7, 5))
+        self.assertEqual(cycle_key, '2026-06')
+
+        cycle_key = flask_app.get_budget_cycle_key(flask_app.datetime.datetime(2026, 7, 6))
+        self.assertEqual(cycle_key, '2026-07')
+
 
 if __name__ == '__main__':
     unittest.main()

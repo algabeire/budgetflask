@@ -258,6 +258,19 @@
         .badge.income { background-color: rgba(42, 157, 143, 0.1); color: var(--income); }
         .badge.expense { background-color: rgba(230, 57, 70, 0.1); color: var(--expense); }
 
+        .timestamp-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 10px;
+            border-radius: 999px;
+            background: rgba(67, 97, 238, 0.08);
+            color: var(--primary);
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: default;
+        }
+
         .actions a {
             color: var(--text-muted);
             text-decoration: none;
@@ -291,6 +304,7 @@
                 {% if username %}
                 <p style="margin: 8px 0 0; color: var(--text-muted);">Logged in as <strong>{{ username }}</strong></p>
                 {% endif %}
+                <p style="margin: 8px 0 0; color: var(--text-muted);">Budget cycle: <strong>{{ cycle_label }}</strong></p>
             </div>
             <div>
                 <a href="/logout" style="font-weight: 600; color: var(--primary); text-decoration: none;">Logout</a>
@@ -331,6 +345,7 @@
                             <th>Type</th>
                             <th>Category</th>
                             <th>Description</th>
+                            <th>Date / Time</th>
                             <th>Amount</th>
                             <th>Actions</th>
                         </tr>
@@ -341,6 +356,9 @@
                             <td><span class="badge {{ t.type }}">{{ t.type }}</span></td>
                             <td style="font-weight: 500;">{{ t.category }}</td>
                             <td style="color: var(--text-muted);">{{ t.description }}</td>
+                            <td title="{{ t.created_at.strftime('%Y-%m-%d %H:%M:%S') }}">
+                                <span class="timestamp-pill"><i class="fa-regular fa-clock"></i>{{ t.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+                            </td>
                             <td style="font-weight: 600; color: {% if t.type == 'income' %}var(--income){% else %}var(--expense){% endif %};">
                                 {% if t.type == 'income' %}+{% else %}-{% endif %}£{{ '%.2f'|format(t.amount) }}
                             </td>
@@ -351,7 +369,7 @@
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 40px;">No transactions yet. Add one to get started!</td>
+                            <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 40px;">No transactions yet. Add one to get started!</td>
                         </tr>
                         {% endfor %}
                     </tbody>

@@ -1,4 +1,5 @@
 ﻿import os
+import datetime
 from functools import wraps
 
 try:
@@ -9,7 +10,7 @@ except ModuleNotFoundError:
 
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from werkzeug.security import generate_password_hash, check_password_hash
 
 
@@ -38,9 +39,9 @@ def resolve_database_uri():
             print('Database connected successfully using PostgreSQL/Supabase.')
             return database_url
         except Exception as exc:
-            print(f'Database connection failed. Falling back to SQLite: {exc}')
-            app.logger.warning('Database connection failed. Falling back to SQLite: %s', exc)
-            return 'sqlite:///budget.db'
+            raise RuntimeError(
+                'Unable to connect to configured database. Check DATABASE_URL and connection settings.'
+            ) from exc
 
     if database_url:
         return database_url
@@ -48,7 +49,38 @@ def resolve_database_uri():
     return 'sqlite:///budget.db'
 
 
-app.config['SQLALCHEMY_DATABASE_URI'] = resolve_database_uri()
+def get_budget_cycle_key(reference_date=None):
+    reference_date = reference_date or datetime.datetime.now()
+    if reference_date.day >= 6:
+        return reference_date.strftime('%Y-%m')
+
+    previous_month = reference_date.replace(day=1) - datetime.timedelta(days=1)
+    return previous_month.strftime('%Y-%m')
+
+
+def get_budget_cycle_window(reference_date=None):
+    reference_date = reference_date or datetime.datetime.now()
+
+    if reference_date.day >= 6:
+        cycle_start = reference_date.replace(day=6, hour=0, minute=0, second=0, microsecond=0)
+        next_month = reference_date.month + 1 if reference_date.month < 12 else 1
+        next_year = reference_date.year if reference_date.month < 12 else reference_date.year + 1
+        cycle_end = datetime.datetime(next_year, next_month, 6, 0, 0, 0)
+    else:
+        previous_month = reference_date.month - 1 if reference_date.month > 1 else 12
+        previous_year = reference_date.year if reference_date.month > 1 else reference_date.year - 1
+        cycle_start = datetime.datetime(previous_year, previous_month, 6, 0, 0, 0)
+        cycle_end = reference_date.replace(day=6, hour=0, minute=0, second=0, microsecond=0)
+
+    return cycle_start, cycle_end
+
+
+try:
+    app.config['SQLALCHEMY_DATABASE_URI'] = resolve_database_uri()
+except RuntimeError as exc:
+    app.logger.warning('Database connection failed. Falling back to SQLite: %s', exc)
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///budget.db'
+
 app.config['SQLALCHEMY_ENGINE_OPTIONS'] = (
     {'connect_args': {'sslmode': 'require', 'options': '-c client_encoding=UTF8'}} if app.config['SQLALCHEMY_DATABASE_URI'].startswith('postgresql://') else {}
 )
@@ -71,6 +103,7 @@ class Transaction(db.Model):
     category = db.Column(db.String(50), nullable=False)
     amount = db.Column(db.Float, nullable=False)
     description = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.datetime.utcnow)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
 
     user = db.relationship('User', backref=db.backref('transactions', lazy=True))
@@ -89,7 +122,13 @@ def login_required(view):
 @login_required
 def index():
     user_id = session['user_id']
-    transactions = Transaction.query.filter_by(user_id=user_id).all()
+    cycle_start, cycle_end = get_budget_cycle_window()
+    transactions = (
+        Transaction.query.filter_by(user_id=user_id)
+        .filter(Transaction.created_at >= cycle_start, Transaction.created_at < cycle_end)
+        .order_by(Transaction.created_at.desc())
+        .all()
+    )
     income = sum(t.amount for t in transactions if t.type == 'income')
     expenses = sum(t.amount for t in transactions if t.type == 'expense')
     balance = income - expenses
@@ -118,6 +157,7 @@ def index():
         categories=categories,
         amounts=amounts,
         colors=colors,
+        cycle_label=f'{cycle_start.strftime("%b %d")} - {cycle_end.strftime("%b %d")}',
         username=session.get('username')
     )
 
@@ -134,6 +174,7 @@ def add():
         category=category,
         amount=amount,
         description=description,
+        created_at=datetime.datetime.utcnow(),
         user_id=session['user_id']
     )
     db.session.add(transaction)
@@ -159,6 +200,8 @@ def edit(id):
         transaction.category = request.form['category']
         transaction.amount = float(request.form['amount'])
         transaction.description = request.form['description']
+        if transaction.created_at is None:
+            transaction.created_at = datetime.datetime.utcnow()
         db.session.commit()
         return redirect(url_for('index'))
     return render_template('edit.html', transaction=transaction)
@@ -231,8 +274,25 @@ def log_database_status():
     app.logger.info(message)
 
 
+def ensure_transaction_schema():
+    if not app.config['SQLALCHEMY_DATABASE_URI'].startswith('postgresql://'):
+        return
+
+    inspector = inspect(db.engine)
+    if not inspector.has_table('transaction'):
+        return
+
+    columns = {column['name'] for column in inspector.get_columns('transaction')}
+    if 'created_at' not in columns:
+        with db.engine.begin() as connection:
+            connection.execute(text(
+                'ALTER TABLE "transaction" ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP'
+            ))
+
+
 with app.app_context():
     db.create_all()  # This safely creates tables only if they don't exist
+    ensure_transaction_schema()
     log_database_status()
 
 # ---------------------------------------------
