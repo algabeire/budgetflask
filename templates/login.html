@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login | Budget Tracker</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo-wallet.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -106,6 +107,10 @@
 </head>
 <body>
     <div class="container">
+        <a href="/" aria-label="Budget Tracker home" style="display:flex; align-items:center; gap:10px; margin-bottom:20px; color:var(--text-main); text-decoration:none; font-size:1.15rem; font-weight:700;">
+            <img src="{{ url_for('static', filename='logo-wallet.svg') }}" alt="" width="34" height="34">
+            Budget Tracker
+        </a>
         <div class="card">
             <h1>Welcome back</h1>
             <p>Log in to manage your budget and track transactions.</p>

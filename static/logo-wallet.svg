@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">Budget Tracker wallet</title>
+  <desc id="desc">A blue wallet icon</desc>
+  <rect x="8" y="18" width="48" height="34" rx="8" fill="#4361ee"/>
+  <path d="M10 24h38a8 8 0 0 0 8-8v-2a8 8 0 0 0-8-8H20a12 12 0 0 0-12 12v8h2z" fill="#2f4ed8"/>
+  <path d="M42 28h14v14H42a7 7 0 0 1 0-14z" fill="#6d83ff"/>
+  <circle cx="45" cy="35" r="2.5" fill="#fff"/>
+</svg>
